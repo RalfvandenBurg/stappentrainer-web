@@ -41,14 +41,30 @@ nav button[aria-current] { background: var(--licht); color: var(--groen); }
 main { padding-block: 1.6rem 3rem; }
 .werkruimte { display: grid; grid-template-columns: minmax(210px, 248px) minmax(0, 1fr); align-items: start; gap: 1.35rem; }
 .paneel { background: var(--kaart); border: 1px solid var(--lijn); border-radius: .9rem; padding: 1.15rem; }
-.kiezen { display: grid; gap: .55rem; }
-.kiezen h2 { margin-bottom: .35rem; }
-.kiezen label { margin-top: .2rem; font-size: .88rem; font-weight: 650; color: var(--zacht); }
-.kiezen select { width: 100%; }
-.kiezen button { width: 100%; margin-top: .4rem; }
+.kiezen { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; min-width: 0; }
+.kiezen label { font-size: .88rem; font-weight: 650; color: var(--zacht); }
+.kiezen :is(select, input, button) { width: 100%; min-width: 0; max-width: 100%; }
+.bronkeuze, .bladkeuze { display: grid; grid-template-columns: minmax(0, 1fr); gap: .45rem; }
+.bronkeuze { padding-bottom: .75rem; border-bottom: 1px solid var(--lijn); }
+.bronkeuze a, .bronkeuze summary { color: var(--groen); font-size: .88rem; }
+.bronkeuze summary { cursor: pointer; }
+.bronkeuze input { margin-top: .5rem; }
+.bladkeuze button { margin-top: .35rem; }
+.onedrive-knop { background: var(--licht); color: var(--groen); }
+.onedrive-knop:hover:enabled { background: #dce7cf; }
 #concept { font-size: .86rem; color: var(--zacht); margin-top: .6rem; }
 .intro { position: relative; overflow: hidden; background: #263d30; color: #fffcf0; border-radius: 1rem; padding: clamp(1.2rem, 4vw, 2.5rem); }
 .intro-inhoud { position: relative; z-index: 1; }
+#oefenen .intro {
+  background: var(--kaart);
+  color: var(--tekst);
+  border: 1px solid var(--lijn);
+  padding: clamp(1.1rem, 3vw, 1.8rem);
+}
+#oefenen .intro h1 { font-size: clamp(1.6rem, 4vw, 2.45rem); }
+#oefenen .intro p, #oefenen .sessie-label { color: var(--zacht); }
+#oefenen .intro .klaar { background: var(--groen); color: white; border-color: var(--groen); }
+#oefenen .intro .klaar:hover:enabled { background: #243720; }
 .intro .overkop { font-size: .81rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; margin-bottom: .65rem; }
 .intro p { color: #dce8d3; }
 .intro h1 + p { margin-top: .65rem; }
@@ -109,5 +125,6 @@ dialog::backdrop { background: #162317a8; }
   .omslag { width: calc(100% - 1.4rem); }
   .werkruimte { grid-template-columns: 1fr; gap: .85rem; }
   .bovenbalk-inhoud { flex-wrap: wrap; padding-block: .6rem; }
+  nav { flex-wrap: wrap; }
   nav button { padding: .4rem .55rem; }
 }

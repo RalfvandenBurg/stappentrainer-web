@@ -99,7 +99,7 @@ function statusKeuze() {
   $("titel").textContent = gekozen?.titel || "Oefen een blad";
   $("blad-info").textContent = gekozen
     ? "Blad " + gekozen.nummer + " · " + gekozen.aantal + " opgaven · " + gekozen.nakijkbaar + " automatisch nakijkbaar"
-    : "Kies een werkboek en bladzijde.";
+    : browserVersie ? "Laad je oefenbladen uit OneDrive om te beginnen." : "Kies een werkboek en bladzijde.";
 }
 
 function bevestig(vraag, toelichting, tekst) {
@@ -517,9 +517,7 @@ async function tab(naam, poging) {
 async function init() {
   try {
     bladen = await api("/api/bladen");
-    if (browserVersie && !bladen.length) {
-      melding("Exporteer een trainerbestand in de Windows-versie en importeer het hier.");
-    }
+    $("bladkeuze").hidden = browserVersie && !bladen.length;
     const boeken = [...new Set(bladen.map((item) => item.boek))];
     const beginblad = bladen.find((item) => item.id === concept?.blad) ||
       bladen.find((item) => item.boek === "Stap 4 extra" && item.nummer === 2) || bladen[0];
@@ -545,30 +543,64 @@ for (const button of document.querySelectorAll("nav button")) {
 $("import-web").hidden = !browserVersie;
 $("export-web").hidden = browserVersie;
 if (browserVersie) {
-  $("trainerbestand").addEventListener("change", async (event) => {
-    const invoer = event.currentTarget;
-    const bestand = invoer.files[0];
-    if (!bestand) return;
-    if (blad || laden || inleveren) {
+  const oneDrive = $("open-onedrive");
+  const invoer = $("trainerbestand");
+  let auth;
+  let aanmeldFout;
+  startOneDrive()
+    .then((client) => { auth = client; })
+    .catch((fout) => { aanmeldFout = fout; })
+    .finally(() => { if (!laden) oneDrive.disabled = false; });
+
+  async function laadBron(leesBestand, bezig) {
+    if (laden || inleveren) return;
+    if (blad) {
       melding("Lever het geopende oefenblad eerst in.");
-      invoer.value = "";
       return;
     }
-    laden = invoer.disabled = true;
+    laden = invoer.disabled = oneDrive.disabled = true;
     statusKeuze();
+    melding(bezig);
     try {
-      await importeerTrainerbestand(bestand);
+      await importeerTrainerbestand(await leesBestand());
       melding();
       await init();
     } catch (fout) {
-      melding(fout.message);
+      melding(fout.errorCode === "user_cancelled" ? "Microsoft-aanmelding geannuleerd." : fout.message);
     } finally {
       laden = invoer.disabled = false;
-      invoer.value = "";
+      oneDrive.disabled = !auth && !aanmeldFout;
       statusKeuze();
     }
+  }
+
+  oneDrive.addEventListener("click", () => laadBron(async () => {
+    if (aanmeldFout) throw aanmeldFout;
+    return haalTrainerbestand(await oneDriveToken(auth));
+  }, "OneDrive openen…"));
+
+  invoer.addEventListener("change", async () => {
+    const bestand = invoer.files[0];
+    if (bestand) await laadBron(() => bestand, "Trainerbestand importeren…");
+    invoer.value = "";
   });
   navigator.serviceWorker?.register("./sw.js").catch(() => {});
+} else {
+  const knop = $("schrijf-onedrive");
+  knop.addEventListener("click", async () => {
+    knop.disabled = true;
+    melding("Trainerbestand maken…");
+    try {
+      await api("/api/onedrive-bestand", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+      });
+      melding("Trainerbestand opgeslagen. Laad het in de webapp zodra OneDrive klaar is met synchroniseren.");
+    } catch (fout) {
+      melding(fout.message);
+    } finally {
+      knop.disabled = false;
+    }
+  });
 }
 setInterval(tellen, 1000);
 init();

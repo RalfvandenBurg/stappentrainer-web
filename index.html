@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stappentrainer</title>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src 'self' https://login.microsoftonline.com https://graph.microsoft.com https://*.1drv.com https://onedrive.com https://*.onedrive.com https://*.sharepoint.com; frame-src 'self' https://login.microsoftonline.com; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="theme-color" content="#385b42">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="./chessground.brown.css">
   <link rel="stylesheet" href="./chessground.cburnett.css">
   <script src="./browser.js" defer></script>
+  <script src="./onedrive.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -31,16 +32,24 @@
       <div class="werkruimte">
         <aside class="paneel kiezen">
           <h2>Oefenblad kiezen</h2>
-          <div id="import-web" hidden>
-            <label for="trainerbestand">Trainerbestand importeren</label>
-            <input id="trainerbestand" type="file" accept=".json,application/json">
+          <div class="bronkeuze" id="import-web" hidden>
+            <button type="button" class="onedrive-knop" id="open-onedrive" disabled>Laad uit OneDrive</button>
+            <details>
+              <summary>Importeer JSON-bestand</summary>
+              <input id="trainerbestand" type="file" accept=".json,application/json" aria-label="Trainerbestand">
+            </details>
           </div>
-          <a id="export-web" href="./trainerbestand.json" download hidden>Exporteer trainerbestand voor de webapp</a>
-          <label for="boek">Werkboek</label>
-          <select id="boek"></select>
-          <label for="blad">Bladzijde</label>
-          <select id="blad"></select>
-          <button class="primair" id="start" disabled>Start oefenblad</button>
+          <div class="bronkeuze" id="export-web" hidden>
+            <button type="button" id="schrijf-onedrive">Trainerbestand in OneDrive bijwerken</button>
+            <a href="./trainerbestand.json" download>Exporteer trainerbestand voor de webapp</a>
+          </div>
+          <div class="bladkeuze" id="bladkeuze">
+            <label for="boek">Werkboek</label>
+            <select id="boek"></select>
+            <label for="blad">Bladzijde</label>
+            <select id="blad"></select>
+            <button class="primair" id="start" disabled>Start oefenblad</button>
+          </div>
           <p id="concept" hidden>Er staat een begonnen oefenblad klaar.</p>
           <button id="hervat" hidden>Hervat oefenblad</button>
         </aside>
@@ -56,7 +65,6 @@
                 <button class="primair klaar" id="klaar">Klaar</button>
               </div>
             </div>
-            <span class="intro-stuk" aria-hidden="true">♞</span>
           </header>
           <p id="instructie" class="instructie" hidden>Klik op een stuk en het bestemmingsveld, of typ je eerste zet in Nederlandse notatie. Je krijgt de oplossingen als je het blad inlevert.</p>
           <div class="borden" id="borden"></div>
