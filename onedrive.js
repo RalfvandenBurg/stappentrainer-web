@@ -54,7 +54,8 @@ async function haalTrainerbestand(token) {
     throw new Error("Microsoft Graph gaf een downloadadres met een ongeldig protocol, poortnummer of aanmeldgegevens.");
   }
   // OneDrive Personal uses several Microsoft storage domains for signed downloads.
-  if (!/(^|\.)(1drv\.com|onedrive\.com|sharepoint\.com|onedrive\.live\.com|storage\.live\.com|livefilestore\.com|storage\.msn\.com)$/.test(url.hostname)) {
+  if (url.hostname !== "my.microsoftpersonalcontent.com" &&
+      !/(^|\.)(1drv\.com|onedrive\.com|sharepoint\.com|onedrive\.live\.com|storage\.live\.com|livefilestore\.com|storage\.msn\.com)$/.test(url.hostname)) {
     throw new Error("De OneDrive-downloadhost wordt niet herkend (" + url.hostname + ").");
   }
   let bestand;
