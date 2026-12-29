@@ -24,17 +24,7 @@ async function startOneDrive() {
 }
 
 async function oneDriveToken(auth) {
-  const account = auth.getActiveAccount() || auth.getAllAccounts()[0];
-  const verzoek = { scopes: ONEDRIVE_LEZEN };
-  if (account) {
-    try {
-      return (await auth.acquireTokenSilent({ ...verzoek, account })).accessToken;
-    } catch (fout) {
-      if (!(fout instanceof msal.InteractionRequiredAuthError)) throw fout;
-    }
-  }
-  const sessie = await auth.loginPopup({ ...verzoek, prompt: "select_account" });
-  auth.setActiveAccount(sessie.account);
+  const sessie = await auth.loginPopup({ scopes: ONEDRIVE_LEZEN, prompt: "select_account" });
   return sessie.accessToken;
 }
 
