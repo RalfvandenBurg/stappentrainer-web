@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stappentrainer</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#385b42">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./stijl.css">
+  <link rel="stylesheet" href="./chessground.brown.css">
+  <link rel="stylesheet" href="./chessground.cburnett.css">
+  <script src="./browser.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="bovenbalk">
+    <div class="omslag bovenbalk-inhoud">
+      <a class="merk" href="./"><span aria-hidden="true">♞</span> Stappentrainer</a>
+      <nav aria-label="Hoofdnavigatie">
+        <button data-tab="oefenen" aria-current="page">Oefenen</button>
+        <button data-tab="resultaten">Resultaten</button>
+        <button data-tab="excel">Excel-archief</button>
+      </nav>
+    </div>
+  </header>
+  <main class="omslag">
+    <p id="melding" role="status" hidden></p>
+    <section id="oefenen">
+      <div class="werkruimte">
+        <aside class="paneel kiezen">
+          <h2>Oefenblad kiezen</h2>
+          <div id="import-web" hidden>
+            <label for="trainerbestand">Trainerbestand importeren</label>
+            <input id="trainerbestand" type="file" accept=".json,application/json">
+          </div>
+          <a id="export-web" href="./trainerbestand.json" download hidden>Exporteer trainerbestand voor de webapp</a>
+          <label for="boek">Werkboek</label>
+          <select id="boek"></select>
+          <label for="blad">Bladzijde</label>
+          <select id="blad"></select>
+          <button class="primair" id="start" disabled>Start oefenblad</button>
+          <p id="concept" hidden>Er staat een begonnen oefenblad klaar.</p>
+          <button id="hervat" hidden>Hervat oefenblad</button>
+        </aside>
+        <div>
+          <header class="intro">
+            <div class="intro-inhoud">
+              <p class="overkop" id="broodkruimel">Stappenmethode</p>
+              <h1 id="titel">Oefen een blad</h1>
+              <p id="blad-info"></p>
+              <div id="sessie" class="sessie" hidden>
+                <span><span class="sessie-label">Tijd</span> <strong id="tijd">00:00</strong></span>
+                <span><span class="sessie-label">Ingevuld</span> <strong id="voortgang">0 / 0</strong></span>
+                <button class="primair klaar" id="klaar">Klaar</button>
+              </div>
+            </div>
+            <span class="intro-stuk" aria-hidden="true">♞</span>
+          </header>
+          <p id="instructie" class="instructie" hidden>Klik op een stuk en het bestemmingsveld, of typ je eerste zet in Nederlandse notatie. Je krijgt de oplossingen als je het blad inlevert.</p>
+          <div class="borden" id="borden"></div>
+          <div class="acties onderaan" id="inleverstrook" hidden>
+            <button class="primair" id="klaar-onderaan">Klaar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="resultaten" hidden>
+      <header class="intro"><div class="intro-inhoud"><p class="overkop">Trainingslogboek</p><h1>Resultaten</h1><p>Bekijk je tijd, antwoorden en verbeterpunten per poging.</p></div><span class="intro-stuk" aria-hidden="true">♜</span></header>
+      <div class="werkruimte resultaten">
+        <aside class="paneel kiezen">
+          <h2>Pogingen</h2>
+          <label for="poging">Kies een poging</label><select id="poging"></select>
+          <button id="export" disabled>Exporteer logboek (JSON)</button>
+        </aside>
+        <div id="analyse"></div>
+      </div>
+    </section>
+    <section id="excel" hidden>
+      <header class="intro"><div class="intro-inhoud"><p class="overkop">Eerdere trainingen</p><h1>Excel-archief</h1><p>Je oorspronkelijke ingevulde bladen, scores en tijden.</p></div><span class="intro-stuk" aria-hidden="true">♝</span></header>
+      <div class="paneel archief">
+        <label for="excel-boek">Werkboek</label><select id="excel-boek"></select>
+        <div id="excel-regels"></div>
+      </div>
+    </section>
+  </main>
+  <dialog id="bevestiging">
+    <form method="dialog">
+      <h2 id="vraag"></h2>
+      <p id="toelichting"></p>
+      <div class="acties"><button value="nee" autofocus>Terug</button><button class="primair" value="ja" id="bevestig">Klaar</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
