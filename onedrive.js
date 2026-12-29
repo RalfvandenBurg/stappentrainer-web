@@ -45,8 +45,9 @@ async function haalTrainerbestand(token) {
     throw new Error("OneDrive gaf geen geldig trainerbestand terug.");
   }
   const url = new URL(adres);
-  if (url.protocol !== "https:" || url.username || url.password ||
-      !/(^|\.)(1drv\.com|onedrive\.com|sharepoint\.com)$/.test(url.hostname)) {
+  // OneDrive Personal uses several Microsoft storage domains for signed downloads.
+  if (url.protocol !== "https:" || url.port || url.username || url.password ||
+      !/(^|\.)(1drv\.com|onedrive\.com|sharepoint\.com|onedrive\.live\.com|storage\.live\.com|livefilestore\.com|storage\.msn\.com)$/.test(url.hostname)) {
     throw new Error("OneDrive gaf geen geldige downloadlocatie terug.");
   }
   const bestand = await fetch(url, { credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" });
