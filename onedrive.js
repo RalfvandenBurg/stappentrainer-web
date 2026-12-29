@@ -30,12 +30,13 @@ async function oneDriveToken(auth) {
 
 async function haalTrainerbestand(token) {
   const pad = ONEDRIVE_BESTAND.split("/").map(encodeURIComponent).join("/");
-  const graphUrl = new URL("https://graph.microsoft.com/v1.0/me/drive/root:/" + pad);
-  graphUrl.searchParams.set("$select", "file,remoteItem,size,@microsoft.graph.downloadUrl");
-  const metadata = await fetch(graphUrl, {
+  const graph = "https://graph.microsoft.com/v1.0/me/drive";
+  const downloadVeld = "@microsoft.graph.downloadUrl";
+  const graphOpties = {
     headers: { Authorization: "Bearer " + token },
     credentials: "omit", redirect: "error", cache: "no-store",
-  });
+  };
+  const metadata = await fetch(graph + "/root:/" + pad, graphOpties);
   if (metadata.status === 404) {
     throw new Error("Trainerbestand ontbreekt in OneDrive. Kies in de Windows-versie ‘Trainerbestand in OneDrive bijwerken’ en wacht op synchronisatie.");
   }
@@ -45,7 +46,15 @@ async function haalTrainerbestand(token) {
       item.size < 1 || item.size > 64 * 1024 * 1024) {
     throw new Error("OneDrive gaf geen geldig trainerbestand terug.");
   }
-  const adres = item["@microsoft.graph.downloadUrl"];
+  let adres = item[downloadVeld];
+  if (!adres && typeof item.id === "string" && item.id && item.id !== "." && item.id !== "..") {
+    // Sommige OneDrive-accounts leveren de downloadannotatie alleen bij een aanvraag op ID.
+    const viaId = new URL(graph + "/items/" + encodeURIComponent(item.id));
+    viaId.searchParams.set("$select", "id," + downloadVeld);
+    const antwoord = await fetch(viaId, graphOpties);
+    if (!antwoord.ok) throw new Error("OneDrive kon het downloadadres niet ophalen (HTTP " + antwoord.status + ").");
+    adres = (await antwoord.json())[downloadVeld];
+  }
   if (typeof adres !== "string" || !URL.canParse(adres)) {
     throw new Error("Microsoft Graph gaf geen downloadadres voor het trainerbestand.");
   }
