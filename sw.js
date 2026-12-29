@@ -1,8 +1,8 @@
 "use strict";
 
-const CACHE = "stappentrainer-schil-v3";
+const CACHE = "stappentrainer-schil-v4";
 const BESTANDEN = [
-  "./index.html", "./app.js", "./browser.js", "./onedrive.js", "./stijl.css",
+  "./index.html", "./app.js", "./browser.js", "./onedrive.js?v=4", "./stijl.css",
   "./chessground.brown.css", "./chessground.cburnett.css", "./manifest.webmanifest",
   "./icon.svg", "./icon-192.png", "./icon-512.png",
 ];

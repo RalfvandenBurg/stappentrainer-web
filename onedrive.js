@@ -30,7 +30,9 @@ async function oneDriveToken(auth) {
 
 async function haalTrainerbestand(token) {
   const pad = ONEDRIVE_BESTAND.split("/").map(encodeURIComponent).join("/");
-  const metadata = await fetch("https://graph.microsoft.com/v1.0/me/drive/root:/" + pad, {
+  const graphUrl = new URL("https://graph.microsoft.com/v1.0/me/drive/root:/" + pad);
+  graphUrl.searchParams.set("$select", "file,remoteItem,size,@microsoft.graph.downloadUrl");
+  const metadata = await fetch(graphUrl, {
     headers: { Authorization: "Bearer " + token },
     credentials: "omit", redirect: "error", cache: "no-store",
   });
@@ -39,18 +41,28 @@ async function haalTrainerbestand(token) {
   }
   if (!metadata.ok) throw new Error("OneDrive kon het trainerbestand niet openen (HTTP " + metadata.status + ").");
   const item = await metadata.json();
-  const adres = item["@microsoft.graph.downloadUrl"];
-  if (!item.file || item.remoteItem || !Number.isSafeInteger(item.size) || item.size < 1 ||
-      item.size > 64 * 1024 * 1024 || typeof adres !== "string" || !URL.canParse(adres)) {
+  if (!item.file || item.remoteItem || !Number.isSafeInteger(item.size) ||
+      item.size < 1 || item.size > 64 * 1024 * 1024) {
     throw new Error("OneDrive gaf geen geldig trainerbestand terug.");
   }
-  const url = new URL(adres);
-  // OneDrive Personal uses several Microsoft storage domains for signed downloads.
-  if (url.protocol !== "https:" || url.port || url.username || url.password ||
-      !/(^|\.)(1drv\.com|onedrive\.com|sharepoint\.com|onedrive\.live\.com|storage\.live\.com|livefilestore\.com|storage\.msn\.com)$/.test(url.hostname)) {
-    throw new Error("OneDrive gaf geen geldige downloadlocatie terug.");
+  const adres = item["@microsoft.graph.downloadUrl"];
+  if (typeof adres !== "string" || !URL.canParse(adres)) {
+    throw new Error("Microsoft Graph gaf geen downloadadres voor het trainerbestand.");
   }
-  const bestand = await fetch(url, { credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" });
-  if (!bestand.ok) throw new Error("Het trainerbestand kon niet worden gedownload. Probeer het opnieuw.");
+  const url = new URL(adres);
+  if (url.protocol !== "https:" || url.port || url.username || url.password) {
+    throw new Error("Microsoft Graph gaf een downloadadres met een ongeldig protocol, poortnummer of aanmeldgegevens.");
+  }
+  // OneDrive Personal uses several Microsoft storage domains for signed downloads.
+  if (!/(^|\.)(1drv\.com|onedrive\.com|sharepoint\.com|onedrive\.live\.com|storage\.live\.com|livefilestore\.com|storage\.msn\.com)$/.test(url.hostname)) {
+    throw new Error("De OneDrive-downloadhost wordt niet herkend (" + url.hostname + ").");
+  }
+  let bestand;
+  try {
+    bestand = await fetch(url, { credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" });
+  } catch {
+    throw new Error("De browser kon de OneDrive-downloadhost niet bereiken (" + url.hostname + ").");
+  }
+  if (!bestand.ok) throw new Error("OneDrive weigerde de download (HTTP " + bestand.status + ").");
   return bestand;
 }
