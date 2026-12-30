@@ -4,6 +4,16 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: GitHub-uitvoerder voor deze publicatie
+        required: true
+        default: ubuntu-24.04-arm
+        type: choice
+        options:
+          - ubuntu-24.04-arm
+          - ubuntu-slim
+          - windows-latest
 
 permissions:
   contents: read
@@ -14,7 +24,7 @@ concurrency:
 
 jobs:
   publish:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ inputs.runner || 'ubuntu-24.04-arm' }}
     timeout-minutes: 10
     permissions:
       contents: read
