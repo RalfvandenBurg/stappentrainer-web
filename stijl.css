@@ -77,6 +77,13 @@ main { padding-block: 1.6rem 3rem; }
 .instructie { color: var(--zacht); padding: .95rem 0 .1rem; font-size: .94rem; }
 .borden { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); gap: .95rem; margin-top: .9rem; }
 .kaart { min-width: 0; padding: .8rem; }
+#borden { grid-template-columns: minmax(0, 560px); justify-content: center; }
+#stellingnavigatie { align-items: center; }
+.kaart > .primair { margin-top: .8rem; }
+.resultaatkaart { max-width: 560px; }
+.ai-bespreking { margin-top: .9rem; }
+.ai-bespreking summary { cursor: pointer; font-weight: 650; }
+.ai-bespreking textarea { width: 100%; margin-top: .6rem; padding: .6rem; font: inherit; }
 .kaart-kop { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .2rem .65rem; margin-bottom: .55rem; }
 .kaart-kop span, .noot { font-size: .84rem; color: var(--zacht); }
 .bord, .geen-bord { aspect-ratio: 1; border-radius: .38rem; overflow: hidden; }

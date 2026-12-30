@@ -71,7 +71,7 @@ function beoordeelBlad(blad, poging) {
   });
   return {
     id: poging.id, blad: blad.id, boek: blad.boek, nummer: blad.nummer, titel: blad.titel, thema: blad.thema,
-    einde: new Date(poging.einde).toISOString(), duur: Math.floor((poging.einde - poging.begin) / 1000), regels,
+    begin: poging.begin, einde: new Date(poging.einde).toISOString(), duur: Math.floor((poging.einde - poging.begin) / 1000), regels,
   };
 }
 
@@ -122,7 +122,7 @@ async function browserApi(pad, opties) {
   browserCatalogus ??= await browserOpslag((winkel) => winkel.get("catalogus"));
   const bladen = browserCatalogus?.bladen ?? [];
   if (url.pathname === "/api/bladen") {
-    return bladen.map(({ opgaven, ...blad }) => ({ ...blad, aantal: opgaven.length }));
+    return bladen.map(({ opgaven, ...blad }) => ({ ...blad, aantal: opgaven.length, vakken: opgaven.map((opgave) => opgave.vak) }));
   }
   if (url.pathname === "/api/blad") {
     const blad = bladen.find((item) => item.id === url.searchParams.get("id"));

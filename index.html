@@ -62,14 +62,19 @@
               <div id="sessie" class="sessie" hidden>
                 <span><span class="sessie-label">Tijd</span> <strong id="tijd">00:00</strong></span>
                 <span><span class="sessie-label">Ingevuld</span> <strong id="voortgang">0 / 0</strong></span>
-                <button class="primair klaar" id="klaar">Klaar</button>
+                <button class="primair klaar" id="klaar">Blad afronden</button>
               </div>
             </div>
           </header>
-          <p id="instructie" class="instructie" hidden>Start de tijd bij de stelling die je bekijkt. Spelen of typen start de tijd ook. Bij een andere stelling of verlaten van het tabblad pauzeert de klok. Lever iedere stelling los in of gebruik Klaar voor de resterende stellingen. Bekijk opgeslagen antwoorden en download een AI-bespreking onder Resultaten.</p>
+          <p id="instructie" class="instructie" hidden>De klok loopt zodra de stelling verschijnt. Sla je antwoord op om verder te gaan. Je kunt pauzeren of een andere stelling kiezen. Onder Resultaten vind je het overzicht van het hele blad en de AI-bespreking.</p>
+          <div id="stellingnavigatie" class="acties" hidden>
+            <button type="button" id="vorige-stelling">Vorige</button>
+            <label for="stelling">Stelling</label><select id="stelling"></select>
+            <button type="button" id="volgende-stelling">Volgende</button>
+          </div>
           <div class="borden" id="borden"></div>
           <div class="acties onderaan" id="inleverstrook" hidden>
-            <button class="primair" id="klaar-onderaan">Klaar</button>
+            <button class="primair" id="klaar-onderaan">Blad afronden</button>
           </div>
         </div>
       </div>
@@ -81,6 +86,7 @@
           <h2>Pogingen</h2>
           <label for="poging">Kies een poging</label><select id="poging"></select>
           <button id="export" disabled>Exporteer logboek (JSON)</button>
+          <p id="resultaatbestanden" class="noot"></p>
         </aside>
         <div id="analyse"></div>
       </div>
