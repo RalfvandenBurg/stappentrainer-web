@@ -90,6 +90,7 @@ function stellingMillis(vak) {
 }
 
 function pauzeerStellingen() {
+  if (!concept) return;
   for (const [vak, timer] of Object.entries(concept?.tijden || {})) {
     timer.millis = stellingMillis(vak);
     timer.start = null;
@@ -98,6 +99,7 @@ function pauzeerStellingen() {
 }
 
 function startStelling(vak) {
+  if (concept?.inzending) return;
   if (concept?.tijden?.[vak]?.start) return;
   pauzeerStellingen();
   concept.tijden ??= {};
@@ -167,6 +169,8 @@ async function start(id) {
     $("boek").value = blad.boek;
     paginaOpties(blad.id);
     tekenBlad();
+    $("borden").inert = Boolean(concept.inzending);
+    if (concept.inzending) melding("Een inzending wacht op bevestiging. Klik op Klaar om opnieuw op te slaan.");
   } catch (fout) {
     melding(fout.message);
   } finally {
@@ -373,6 +377,7 @@ function tekenBlad() {
     invoer.addEventListener("input", bewaarAntwoord);
     invoer.addEventListener("focus", () => startStelling(opgave.vak));
     bordhouder.addEventListener("pointerdown", () => startStelling(opgave.vak));
+    bordhouder.addEventListener("focusin", () => startStelling(opgave.vak));
     tekenStelling();
     kaart.append(kop, timerRegel, bordhouder, antwoordRegel);
     if (opgave.aanloop.length) kaart.append(element("p", "Aanloop uit het boek · " + opgave.aanloop.join(" "), "noot"));
@@ -384,24 +389,33 @@ function tekenBlad() {
 
 async function klaar(vak) {
   if (!blad || inleveren || laden) return;
-  const los = Number.isInteger(vak);
+  vak = concept.inzending?.vak ?? vak;
+  const los = concept.inzending?.los ?? Number.isInteger(vak);
   const vakken = los ? [vak] : blad.opgaven.map((opgave) => opgave.vak);
   inleveren = true;
   $("klaar").disabled = $("klaar-onderaan").disabled = true;
   statusKeuze();
   try {
     const open = vakken.filter((nummer) => !concept.antwoorden[nummer]?.trim()).length;
-    if (open && !await bevestig(
+    if (!concept.inzending && open && !await bevestig(
       "Oefenblad inleveren?", open + " opgave(n) zijn nog leeg.", "Toch inleveren",
     )) return;
     melding();
     pauzeerStellingen();
     $("borden").inert = true;
+    if (!concept.inzending) {
+      concept.inzending = {
+        los, vak,
+        inhoud: JSON.stringify({ ...concept, vakken, einde: Math.max(concept.begin, Date.now()) }),
+      };
+      bewaarConcept();
+    }
     const poging = await api("/api/pogingen", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...concept, vakken, einde: Math.max(concept.begin, Date.now()) }),
+      body: concept.inzending.inhoud,
     });
+    delete concept.inzending;
     if (los && blad.opgaven.length > 1) {
       blad = { ...blad, opgaven: blad.opgaven.filter((opgave) => opgave.vak !== vak) };
       delete concept.antwoorden[vak];
@@ -419,11 +433,11 @@ async function klaar(vak) {
     $("borden").replaceChildren();
     await tab("resultaten", poging.id);
   } catch (fout) {
-    melding(fout.message);
+    melding(fout.message + (concept?.inzending ? " Klik op Klaar om dezelfde inzending opnieuw op te slaan." : ""));
   } finally {
     inleveren = false;
     $("klaar").disabled = $("klaar-onderaan").disabled = false;
-    $("borden").inert = false;
+    $("borden").inert = Boolean(concept?.inzending);
     statusKeuze();
   }
 }
