@@ -57,7 +57,7 @@ function vindZet(zetten, antwoord) {
 }
 
 function beoordeelBlad(blad, poging) {
-  const regels = blad.opgaven.map((opgave) => {
+  const regels = blad.opgaven.filter((opgave) => !poging.vakken || poging.vakken.includes(opgave.vak)).map((opgave) => {
     const { vak, fen, bron, oplossingen, zetten } = opgave;
     const antwoord = (poging.antwoorden[vak] ?? "").trim();
     const zet = antwoord && oplossingen.length ? vindZet(zetten, antwoord) : undefined;
@@ -65,7 +65,9 @@ function beoordeelBlad(blad, poging) {
     if (oplossingen.length) {
       status = antwoord ? (oplossingen.some((model) => model.uci === zet) ? "goed" : "fout") : "overgeslagen";
     }
-    return { vak, fen, antwoord, status, bron, oplossingen, ongeldigeZet: status === "fout" && !zet };
+    const timer = poging.tijden?.[vak];
+    const duur = timer ? timer.millis / 1000 : null;
+    return { vak, fen, antwoord, status, bron, oplossingen, duur, ongeldigeZet: status === "fout" && !zet };
   });
   return {
     id: poging.id, blad: blad.id, boek: blad.boek, nummer: blad.nummer, titel: blad.titel, thema: blad.thema,

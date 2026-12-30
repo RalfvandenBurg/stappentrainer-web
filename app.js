@@ -69,6 +69,7 @@ function selecties(selectie, opties, gewenst) {
 }
 
 function tijd(duur) {
+  duur = Math.floor(duur);
   const minuten = String(Math.floor(duur / 60)).padStart(2, "0");
   return minuten + ":" + String(duur % 60).padStart(2, "0");
 }
@@ -78,6 +79,32 @@ function tellen() {
   const aantal = Object.values(concept.antwoorden).filter((waarde) => waarde.trim()).length;
   $("voortgang").textContent = aantal + " / " + blad.opgaven.length;
   $("tijd").textContent = tijd(Math.floor((Math.max(concept.begin, Date.now()) - concept.begin) / 1000));
+  document.querySelectorAll("[data-stellingtijd]").forEach((node) => {
+    node.textContent = tijd(Math.floor(stellingMillis(node.dataset.stellingtijd) / 1000));
+  });
+}
+
+function stellingMillis(vak) {
+  const timer = concept?.tijden?.[vak];
+  return (timer?.millis || 0) + (timer?.start ? Math.max(0, Date.now() - timer.start) : 0);
+}
+
+function pauzeerStellingen() {
+  for (const [vak, timer] of Object.entries(concept?.tijden || {})) {
+    timer.millis = stellingMillis(vak);
+    timer.start = null;
+  }
+  bewaarConcept();
+}
+
+function startStelling(vak) {
+  if (concept?.tijden?.[vak]?.start) return;
+  pauzeerStellingen();
+  concept.tijden ??= {};
+  concept.tijden[vak] ??= { millis: 0 };
+  concept.tijden[vak].start = Date.now();
+  bewaarConcept();
+  tellen();
 }
 
 function paginaOpties(gewenst) {
@@ -132,6 +159,10 @@ async function start(id) {
       concept = { id: crypto.randomUUID(), blad: id, revisie: gegevens.revisie, begin: Date.now(), antwoorden: {} };
     }
     blad = gegevens;
+    if (concept.ingeleverd?.length) {
+      blad = { ...blad, opgaven: blad.opgaven.filter((opgave) => !concept.ingeleverd.includes(opgave.vak)) };
+    }
+    concept.tijden ??= {};
     bewaarConcept();
     $("boek").value = blad.boek;
     paginaOpties(blad.id);
@@ -295,6 +326,12 @@ function tekenBlad() {
     const kop = kaartKop(opgave.vak, opgave.fen);
     const bordhouder = element("div");
     const antwoordRegel = element("div", "", "antwoord-regel");
+    const timerRegel = element("div", "", "acties");
+    const klok = element("strong");
+    klok.dataset.stellingtijd = opgave.vak;
+    timerRegel.append(klok, knop("Start tijd", () => startStelling(opgave.vak)),
+      knop("Pauze", () => { pauzeerStellingen(); tellen(); }),
+      knop("Lever deze stelling in", () => klaar(opgave.vak)));
     const antwoordKop = element("div", "", "antwoord-kop");
     const invoer = element("input");
     invoer.id = "zet-" + opgave.vak;
@@ -321,6 +358,7 @@ function tekenBlad() {
     }
 
     function bewaarAntwoord() {
+      startStelling(opgave.vak);
       concept.antwoorden[opgave.vak] = invoer.value;
       bewaarConcept();
       tellen();
@@ -333,8 +371,10 @@ function tekenBlad() {
       invoer.focus({ preventScroll: true });
     }
     invoer.addEventListener("input", bewaarAntwoord);
+    invoer.addEventListener("focus", () => startStelling(opgave.vak));
+    bordhouder.addEventListener("pointerdown", () => startStelling(opgave.vak));
     tekenStelling();
-    kaart.append(kop, bordhouder, antwoordRegel);
+    kaart.append(kop, timerRegel, bordhouder, antwoordRegel);
     if (opgave.aanloop.length) kaart.append(element("p", "Aanloop uit het boek · " + opgave.aanloop.join(" "), "noot"));
     if (!opgave.nakijkbaar) kaart.append(element("p", "Zelf nakijken met het antwoordenblad.", "noot"));
     return kaart;
@@ -342,23 +382,37 @@ function tekenBlad() {
   tellen();
 }
 
-async function klaar() {
+async function klaar(vak) {
   if (!blad || inleveren || laden) return;
+  const los = Number.isInteger(vak);
+  const vakken = los ? [vak] : blad.opgaven.map((opgave) => opgave.vak);
   inleveren = true;
   $("klaar").disabled = $("klaar-onderaan").disabled = true;
   statusKeuze();
   try {
-    const open = blad.opgaven.filter((opgave) => !concept.antwoorden[opgave.vak]?.trim()).length;
+    const open = vakken.filter((nummer) => !concept.antwoorden[nummer]?.trim()).length;
     if (open && !await bevestig(
       "Oefenblad inleveren?", open + " opgave(n) zijn nog leeg.", "Toch inleveren",
     )) return;
     melding();
+    pauzeerStellingen();
     $("borden").inert = true;
     const poging = await api("/api/pogingen", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...concept, einde: Math.max(concept.begin, Date.now()) }),
+      body: JSON.stringify({ ...concept, vakken, einde: Math.max(concept.begin, Date.now()) }),
     });
+    if (los && blad.opgaven.length > 1) {
+      blad = { ...blad, opgaven: blad.opgaven.filter((opgave) => opgave.vak !== vak) };
+      delete concept.antwoorden[vak];
+      delete concept.tijden[vak];
+      concept.ingeleverd = [...(concept.ingeleverd || []), vak];
+      concept.id = crypto.randomUUID();
+      bewaarConcept();
+      tekenBlad();
+      melding("Stelling " + vak + " opgeslagen. Je kunt verder met de overige stellingen.");
+      return;
+    }
     concept = blad = null;
     bewaarConcept();
     $("sessie").hidden = $("instructie").hidden = $("inleverstrook").hidden = true;
@@ -414,6 +468,10 @@ function tekenAnalyse() {
   ]) statistieken.append(element("strong", tekst));
   kop.append(statistieken);
   const acties = element("div", "", "acties");
+  const bespreekbaar = poging.regels.filter(verbeterpunt);
+  if (bespreekbaar.length) {
+    acties.append(knop("Download AI-bespreking", () => downloadTekst(aiBespreking(poging), "stappentrainer-bespreking.md")));
+  }
   if (fout || overgeslagen) {
     const thema = poging.thema === "Mix" ? "de gemiste diagrammen" : "het thema " + poging.thema;
     kop.append(element("p", "Oefensuggestie · Herhaal " + thema + ". Reken eerst de sterkste reactie van de tegenstander uit en vergelijk daarna met de getoonde variant.", "advies"));
@@ -434,13 +492,14 @@ function tekenAnalyse() {
   kop.append(acties);
   overzicht.append(kop);
   const regels = goed === poging.regels.length || alleResultaten
-    ? poging.regels : poging.regels.filter((regel) => regel.status !== "goed");
+    ? poging.regels : poging.regels.filter((regel) => regel.status !== "goed" || verbeterpunt(regel));
   const kaarten = element("div", "", "borden");
   for (const regel of regels) {
     const kaart = element("article", "", "paneel kaart resultaatkaart");
     kaart.append(kaartKop(regel.vak, regel.fen), maakBord(regel));
     kaart.append(element("p", LABELS[regel.status], regel.status));
     kaart.append(element("p", "Jouw antwoord · " + (regel.antwoord || "Leeg")));
+    kaart.append(element("p", regel.duur == null ? "Tijd per stelling onbekend" : "Tijd per stelling · " + tijd(regel.duur) + (regel.duur > 60 ? " · langer dan één minuut" : "")));
     if (regel.ongeldigeZet) kaart.append(element("p", "Deze invoer is niet herkend als een legale zet in de stelling.", "noot"));
     if (regel.oplossingen.length) {
       kaart.append(element("p", regel.bron + " · " + regel.oplossingen.map((model) => model.zet).join(" of ")));
@@ -459,6 +518,41 @@ function tekenAnalyse() {
 async function openOefenblad(id) {
   await tab("oefenen");
   await start(id);
+}
+
+function verbeterpunt(regel) {
+  return regel.status === "fout" || regel.status === "overgeslagen" || regel.duur > 60;
+}
+
+function aiBespreking(poging) {
+  const tekst = ["# Stappentrainer bespreken", "",
+    "Help mij deze stellingen stap voor stap in het Nederlands te bespreken. Vraag eerst wat ik zag en welke kandidaten ik overwoog. Controleer concrete zetten en de sterkste tegenreactie met Stockfish als die beschikbaar is. Vermeld de engine, denktijd of diepte en het scoreperspectief. Geef aan wanneer enginecontrole ontbreekt. Gebruik internationale stukletters in zetreeksen.", "",
+    "Bij een dubbele aanval zoeken we eerst de doelen (materiaal, koning en/of veld), daarna de zet en het vervolg. Bij een voordelige ruil bekijken we eerst slaan en terugslaan, daarna gewonnen en ingeleverde materiaalwaarde.", "",
+    poging.boek + " · Blad " + poging.nummer + " · " + poging.titel,
+    "Poging van " + formaatDatum(poging.einde), ""];
+  for (const regel of poging.regels.filter(verbeterpunt)) {
+    tekst.push("## Stelling " + regel.vak, "",
+      "Resultaat volgens nakijkmodel — " + LABELS[regel.status],
+      "Tijd — " + (regel.duur == null ? "onbekend" : regel.duur.toFixed(2) + " seconden"),
+      "Mijn antwoord zoals ingevoerd — " + (regel.antwoord || "leeg"), "");
+    if (regel.fen) tekst.push("```fen", regel.fen, "```", "");
+    else tekst.push("Digitale stelling ontbreekt. Vraag mij om het diagram bij dit blad en vak.", "");
+    tekst.push("Referentie uit " + (regel.bron || "het beschikbare nakijkmodel") + " (oorspronkelijke notatie)");
+    for (const model of regel.oplossingen) {
+      tekst.push([model.zet, model.variant, model.uitleg].filter(Boolean).join(" · "));
+    }
+    tekst.push("");
+  }
+  return tekst.join("\n");
+}
+
+function downloadTekst(tekst, naam) {
+  const url = URL.createObjectURL(new Blob([tekst], { type: "text/markdown;charset=utf-8" }));
+  const link = element("a");
+  link.href = url;
+  link.download = naam;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function exporteer() {
@@ -499,6 +593,7 @@ function tekenExcel() {
 }
 
 async function tab(naam, poging) {
+  if (naam !== "oefenen") pauzeerStellingen();
   melding();
   for (const button of document.querySelectorAll("nav button")) {
     const actief = button.dataset.tab === naam;
@@ -532,8 +627,8 @@ $("boek").addEventListener("change", () => paginaOpties());
 $("blad").addEventListener("change", statusKeuze);
 $("start").addEventListener("click", () => start($("blad").value));
 $("hervat").addEventListener("click", () => start(concept?.blad));
-$("klaar").addEventListener("click", klaar);
-$("klaar-onderaan").addEventListener("click", klaar);
+$("klaar").addEventListener("click", () => klaar());
+$("klaar-onderaan").addEventListener("click", () => klaar());
 $("poging").addEventListener("change", () => { alleResultaten = false; tekenAnalyse(); });
 $("excel-boek").addEventListener("change", tekenExcel);
 $("export").addEventListener("click", exporteer);
@@ -603,4 +698,8 @@ if (browserVersie) {
   });
 }
 setInterval(tellen, 1000);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) pauzeerStellingen();
+});
+window.addEventListener("pagehide", pauzeerStellingen);
 init();
