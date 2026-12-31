@@ -181,14 +181,17 @@ function geldigePoging(poging) {
         (model.uitleg == null || typeof model.uitleg === "string")));
 }
 
-async function controleerSyncAccount(account) {
+async function controleerSyncAccount(account, koppelen = true) {
   const metAccount = await browserOpslag((winkel) => {
     const verzoek = winkel.get("sync-account");
     verzoek.onsuccess = () => {
-      if (!verzoek.result) winkel.add(account.homeAccountId, "sync-account");
+      if (!verzoek.result && koppelen) winkel.add(account.homeAccountId, "sync-account");
     };
     return verzoek;
   }, "readwrite");
+  if (!metAccount && !koppelen) {
+    throw new Error("Kies ‘Laad uit OneDrive’ om je account te verbinden.");
+  }
   if (metAccount && metAccount !== account.homeAccountId) {
     throw new Error("Deze browser is voor de Stappentrainer al gekoppeld aan een ander OneDrive-account.");
   }

@@ -771,7 +771,7 @@ if (browserVersie) {
     wachtrij++;
     synchronisatie = synchronisatie.then(async () => {
       try {
-        await controleerSyncAccount(account);
+        await controleerSyncAccount(account, false);
         const toegang = token || (await auth.acquireTokenSilent({ account, scopes: ONEDRIVE_RECHTEN })).accessToken;
         await syncPogingen(toegang, alleenVersturen);
         if (!alleenVersturen) {

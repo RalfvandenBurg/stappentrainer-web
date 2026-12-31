@@ -68,3 +68,22 @@ test('automatische synchronisatie controleert het gekoppelde account vóór toke
   assert.equal(uploads, 0);
   assert.match(node('onedrive-status').textContent, /Ander OneDrive-account/);
 });
+
+test('gecachet account bindt een ongekoppelde browser niet automatisch', async () => {
+  const context = vm.createContext({ location: {protocol:'https:'} });
+  vm.runInContext(fs.readFileSync(path.join(root, 'browser.js'), 'utf8'), context);
+  vm.runInContext(`let koppeling;
+    browserOpslag = async (actie) => {
+      const verzoek = {result:koppeling};
+      const winkel = {get:()=>verzoek,add:waarde=>{koppeling=waarde;}};
+      actie(winkel);
+      verzoek.onsuccess?.();
+      return verzoek.result;
+    };`, context);
+  await assert.rejects(vm.runInContext('controleerSyncAccount({homeAccountId:"cache-account"},false)',context), /Laad uit OneDrive/);
+  assert.equal(vm.runInContext('koppeling',context),undefined);
+  await vm.runInContext('controleerSyncAccount({homeAccountId:"gekozen-account"})',context);
+  assert.equal(vm.runInContext('koppeling',context),'gekozen-account');
+  await assert.rejects(vm.runInContext('controleerSyncAccount({homeAccountId:"cache-account"},false)',context), /ander OneDrive-account/);
+  assert.equal(vm.runInContext('koppeling',context),'gekozen-account');
+});
