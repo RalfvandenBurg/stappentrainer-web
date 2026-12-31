@@ -15,6 +15,7 @@ let concept = leesConcept();
 let laden = false;
 let inleveren = false;
 let alleResultaten = false;
+let synchroniseerOneDrive;
 
 function element(tag, tekst = "", klasse = "") {
   const node = document.createElement(tag);
@@ -453,6 +454,7 @@ async function klaar(vak) {
       body: concept.inzending.inhoud,
     });
     pogingen = [poging, ...pogingen.filter((item) => item.id !== poging.id)];
+    synchroniseerOneDrive?.(true);
     delete concept.inzending;
     if (los && blad.opgaven.length > 1) {
       blad = { ...blad, opgaven: blad.opgaven.filter((opgave) => opgave.vak !== vak) };
@@ -709,6 +711,10 @@ async function tab(naam, poging) {
   try {
     if (naam === "resultaten") await laadResultaten(poging);
     if (naam === "excel") await laadExcel();
+    if (naam === "oefenen" && !browserVersie && !blad && !inleveren) {
+      pogingen = await api("/api/pogingen");
+      paginaOpties($("blad").value);
+    }
   } catch (fout) {
     melding(fout.message);
   }
@@ -755,8 +761,41 @@ if (browserVersie) {
   const invoer = $("trainerbestand");
   let auth;
   let aanmeldFout;
+  let synchronisatie = Promise.resolve();
+  let wachtrij = 0;
+  const syncStatus = $("onedrive-status");
+
+  synchroniseerOneDrive = (alleenVersturen = false, token) => {
+    const account = auth?.getActiveAccount();
+    if (!account || !navigator.onLine || (wachtrij && !alleenVersturen && !token)) return synchronisatie;
+    wachtrij++;
+    synchronisatie = synchronisatie.then(async () => {
+      try {
+        const toegang = token || (await auth.acquireTokenSilent({ account, scopes: ONEDRIVE_RECHTEN })).accessToken;
+        await syncPogingen(toegang, alleenVersturen);
+        if (!alleenVersturen) {
+          if (!$("resultaten").hidden) await laadResultaten();
+          else {
+            pogingen = await api("/api/pogingen");
+            paginaOpties($("blad").value);
+          }
+        }
+        syncStatus.hidden = true;
+      } catch {
+        syncStatus.textContent = "OneDrive niet bijgewerkt. Je pogingen zijn lokaal bewaard. Kies ‘Laad uit OneDrive’ om opnieuw te verbinden.";
+        syncStatus.hidden = false;
+      } finally {
+        wachtrij--;
+      }
+    });
+    return synchronisatie;
+  };
+
   startOneDrive()
-    .then((client) => { auth = client; })
+    .then((client) => {
+      auth = client;
+      return synchroniseerOneDrive();
+    })
     .catch((fout) => { aanmeldFout = fout; })
     .finally(() => { if (!laden) oneDrive.disabled = false; });
 
@@ -773,6 +812,7 @@ if (browserVersie) {
       await importeerTrainerbestand(await leesBestand());
       melding();
       await init();
+      return true;
     } catch (fout) {
       melding(fout.errorCode === "user_cancelled" ? "Microsoft-aanmelding geannuleerd." : fout.message);
     } finally {
@@ -782,10 +822,23 @@ if (browserVersie) {
     }
   }
 
-  oneDrive.addEventListener("click", () => laadBron(async () => {
-    if (aanmeldFout) throw aanmeldFout;
-    return haalTrainerbestand(await oneDriveToken(auth));
-  }, "OneDrive openen…"));
+  oneDrive.addEventListener("click", async () => {
+    let sessie;
+    const geladen = await laadBron(async () => {
+      if (aanmeldFout) throw aanmeldFout;
+      sessie = await verbindOneDrive(auth);
+      const bestand = await haalTrainerbestand(sessie.accessToken);
+      await controleerSyncAccount(sessie.account);
+      return bestand;
+    }, "OneDrive openen…");
+    if (geladen) {
+      auth.setActiveAccount(sessie.account);
+      await synchroniseerOneDrive(false, sessie.accessToken);
+    }
+  });
+
+  window.addEventListener("online", () => synchroniseerOneDrive());
+  window.addEventListener("focus", () => { if (!laden) synchroniseerOneDrive(); });
 
   invoer.addEventListener("change", async () => {
     const bestand = invoer.files[0];

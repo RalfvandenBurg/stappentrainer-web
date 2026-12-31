@@ -148,9 +148,86 @@ async function browserApi(pad, opties) {
     return resultaat;
   }
   if (url.pathname === "/api/pogingen") {
-    const bereik = IDBKeyRange.bound("poging:", "poging;", false, true);
-    const pogingen = await browserOpslag((winkel) => winkel.getAll(bereik));
-    return pogingen.sort((eerste, tweede) => tweede.einde.localeCompare(eerste.einde));
+    const [gedeeld, lokaal] = await Promise.all([opgeslagenPogingen("gedeeld"), opgeslagenPogingen("poging")]);
+    const uniek = new Map([...gedeeld, ...lokaal].map((poging) => [poging.id, poging]));
+    return [...uniek.values()].sort((eerste, tweede) => Date.parse(tweede.einde) - Date.parse(eerste.einde));
   }
   throw new Error("Pagina niet gevonden.");
+}
+
+const POGING_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+function opgeslagenPogingen(soort) {
+  const bereik = IDBKeyRange.bound(soort + ":", soort + ";", false, true);
+  return browserOpslag((winkel) => winkel.getAll(bereik));
+}
+
+function geldigePoging(poging) {
+  return isObject(poging) && typeof poging.id === "string" && POGING_ID.test(poging.id) &&
+    ["blad", "boek", "titel", "thema", "einde"].every((veld) => typeof poging[veld] === "string") &&
+    Number.isFinite(Date.parse(poging.einde)) && Number.isInteger(poging.nummer) &&
+    Number.isFinite(poging.duur) && poging.duur >= 0 &&
+    (poging.begin === undefined || Number.isSafeInteger(poging.begin)) &&
+    Array.isArray(poging.regels) && poging.regels.length > 0 && poging.regels.length <= 64 &&
+    poging.regels.every((regel) => isObject(regel) && Number.isInteger(regel.vak) &&
+      typeof regel.antwoord === "string" && regel.antwoord.length <= 160 &&
+      ["goed", "fout", "open", "overgeslagen"].includes(regel.status) &&
+      (regel.fen == null || typeof regel.fen === "string") &&
+      (regel.bron == null || typeof regel.bron === "string") &&
+      (regel.duur == null || Number.isFinite(regel.duur) && regel.duur >= 0) &&
+      Array.isArray(regel.oplossingen) && regel.oplossingen.every((model) =>
+        isObject(model) && typeof model.zet === "string" &&
+        (model.variant == null || typeof model.variant === "string") &&
+        (model.uitleg == null || typeof model.uitleg === "string")));
+}
+
+async function controleerSyncAccount(account) {
+  const metAccount = await browserOpslag((winkel) => {
+    const verzoek = winkel.get("sync-account");
+    verzoek.onsuccess = () => {
+      if (!verzoek.result) winkel.add(account.homeAccountId, "sync-account");
+    };
+    return verzoek;
+  }, "readwrite");
+  if (metAccount && metAccount !== account.homeAccountId) {
+    throw new Error("Deze browser is voor de Stappentrainer al gekoppeld aan een ander OneDrive-account.");
+  }
+}
+
+async function syncPogingen(token, alleenVersturen) {
+  const lokaal = await opgeslagenPogingen("poging");
+  const verzonden = new Set(await browserOpslag((winkel) =>
+    winkel.getAllKeys(IDBKeyRange.bound("verzonden:", "verzonden;", false, true))));
+  const teVersturen = lokaal.filter((poging) => geldigePoging(poging) && !verzonden.has("verzonden:" + poging.id));
+  if (teVersturen.length) {
+    await maakPogingenmap(token);
+    for (const poging of teVersturen) {
+      await uploadPoging(token, poging);
+      await browserOpslag((winkel) => winkel.put(true, "verzonden:" + poging.id), "readwrite");
+    }
+  }
+  if (alleenVersturen) return;
+
+  const bekend = new Set([...lokaal, ...await opgeslagenPogingen("gedeeld")].map((poging) => poging.id));
+  const bewaarGedeeld = async (poging) => {
+    await browserOpslag((winkel) => winkel.put(poging, "gedeeld:" + poging.id), "readwrite");
+    bekend.add(poging.id);
+  };
+  for (const poging of await leesWindowsResultaten(token)) {
+    if (geldigePoging(poging) && !bekend.has(poging.id)) await bewaarGedeeld(poging);
+  }
+  for await (const item of gedeeldePogingBestanden(token)) {
+    const id = typeof item.name === "string" && item.name.endsWith(".json") && item.name.slice(0, -5);
+    if (!id || !POGING_ID.test(id) || bekend.has(id) || !item.file || item.remoteItem ||
+        !Number.isSafeInteger(item.size) || item.size < 1 || item.size > 1024 * 1024) continue;
+    const bestand = await downloadOneDrive(token, item, 1024 * 1024);
+    let poging;
+    try {
+      poging = await bestand.json();
+    } catch (fout) {
+      if (!(fout instanceof SyntaxError)) throw fout;
+      continue;
+    }
+    if (geldigePoging(poging) && poging.id === id) await bewaarGedeeld(poging);
+  }
 }
