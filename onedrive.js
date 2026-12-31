@@ -62,7 +62,7 @@ async function downloadOneDrive(token, item, maximaleGrootte) {
   let adres = item[DOWNLOAD_VELD];
   if (!adres && typeof item.id === "string" && item.id && item.id !== "." && item.id !== "..") {
     const viaId = new URL(GRAPH_DRIVE + "/items/" + encodeURIComponent(item.id));
-    viaId.searchParams.set("$select", "id," + DOWNLOAD_VELD);
+    // $select kan de downloadannotatie bij OneDrive Personal weglaten.
     const antwoord = await graphVerzoek(token, viaId);
     if (!antwoord.ok) throw new Error("OneDrive kon het downloadadres niet ophalen (HTTP " + antwoord.status + ").");
     adres = (await antwoord.json())[DOWNLOAD_VELD];
@@ -101,7 +101,7 @@ async function leesWindowsResultaten(token) {
 }
 
 async function* gedeeldePogingBestanden(token) {
-  let vervolg = drivePad(ONEDRIVE_RESULTATEN + "/pogingen") + ":/children?$select=id,name,size,file,remoteItem";
+  let vervolg = drivePad(ONEDRIVE_RESULTATEN + "/pogingen") + ":/children";
   while (vervolg) {
     const antwoord = await graphVerzoek(token, vervolg);
     if (antwoord.status === 404) return;

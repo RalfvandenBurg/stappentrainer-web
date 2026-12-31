@@ -12,6 +12,71 @@ function drive(fetch) {
   return context;
 }
 
+const downloadUrl = 'https://my.microsoftpersonalcontent.com/test-bestand';
+const driveItem = { id: 'test-item', name: 'test.json', file: {}, size: 12 };
+
+test('haalt een ontbrekend downloadadres via volledige bestandsmetadata op', async () => {
+  const aanvragen = [];
+  const bestand = { ok: true, json: async () => ({ geladen: true }) };
+  const context = drive(async (url, opties) => {
+    aanvragen.push({ url, opties });
+    if (url.origin === 'https://graph.microsoft.com') {
+      // OneDrive kan de downloadannotatie weglaten zodra $select wordt gebruikt.
+      return { ok: true, json: async () => url.searchParams.has('$select')
+        ? { id: driveItem.id } : { ...driveItem, '@microsoft.graph.downloadUrl': downloadUrl } };
+    }
+    return bestand;
+  });
+  context.item = driveItem;
+  const antwoord = await vm.runInContext('downloadOneDrive("test-token", item, 1024)', context);
+  assert.equal(antwoord, bestand);
+  assert.equal(aanvragen.length, 2);
+  assert.equal(aanvragen[0].url.pathname, '/v1.0/me/drive/items/test-item');
+  assert.equal(aanvragen[0].opties.headers.Authorization, 'Bearer test-token');
+  assert.equal(aanvragen[0].opties.redirect, 'error');
+  assert.equal(aanvragen[1].url.href, downloadUrl);
+  assert.equal(aanvragen[1].opties.headers?.Authorization, undefined);
+  assert.equal(aanvragen[1].opties.credentials, 'omit');
+  assert.equal(aanvragen[1].opties.referrerPolicy, 'no-referrer');
+});
+
+test('gedeelde resultaten houden hun downloadadres over meerdere pagina’s', async () => {
+  let pagina = 0;
+  let downloads = 0;
+  const context = drive(async (url, opties) => {
+    if (url.origin !== 'https://graph.microsoft.com') {
+      downloads++;
+      assert.equal(opties.headers?.Authorization, undefined);
+      return { ok: true };
+    }
+    assert.match(url.pathname, /\/children$/);
+    pagina++;
+    const item = { ...driveItem, id: 'test-' + pagina };
+    if (!url.searchParams.has('$select')) item['@microsoft.graph.downloadUrl'] = downloadUrl;
+    return { ok: true, json: async () => ({ value: [item],
+      ...(pagina === 1 ? { '@odata.nextLink': 'https://graph.microsoft.com/v1.0/me/drive/root:/pogingen:/children?$skiptoken=test' } : {}) }) };
+  });
+  await vm.runInContext('(async () => { for await (const item of gedeeldePogingBestanden("test-token")) await downloadOneDrive("test-token", item, 1024); })()', context);
+  assert.equal(pagina, 2);
+  assert.equal(downloads, 2);
+});
+
+test('weigert onveilige downloadadressen, ook uit vernieuwde metadata', async () => {
+  for (const adres of ['https://example.test/data', 'http://my.microsoftpersonalcontent.com/data',
+    'https://user:pass@my.microsoftpersonalcontent.com/data', 'https://my.microsoftpersonalcontent.com:444/data',
+    'https://my.microsoftpersonalcontent.com.example.test/data', undefined]) {
+    let aanvragen = 0;
+    const context = drive(async url => {
+      aanvragen++;
+      assert.equal(url.origin, 'https://graph.microsoft.com');
+      return { ok: true, json: async () => ({ '@microsoft.graph.downloadUrl': adres }) };
+    });
+    context.item = driveItem;
+    await assert.rejects(vm.runInContext('downloadOneDrive("test-token", item, 1024)', context), /downloadadres|downloadhost/);
+    assert.equal(aanvragen, 1);
+  }
+});
+
 test('maakt ontbrekende resultatenmappen vanaf de bestaande trainingsmap aan', async () => {
   const folders = new Set(['Schaken/04-Training']);
   const gemaakt = [];
