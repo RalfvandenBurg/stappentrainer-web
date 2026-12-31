@@ -113,13 +113,18 @@ async function* gedeeldePogingBestanden(token) {
 }
 
 async function maakPogingenmap(token) {
-  const antwoord = await graphVerzoek(token, drivePad(ONEDRIVE_RESULTATEN) + ":/children", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "pogingen", folder: {}, "@microsoft.graph.conflictBehavior": "fail" }),
-  });
-  if (!antwoord.ok && antwoord.status !== 409) {
-    throw new Error("De map voor gedeelde pogingen is niet beschikbaar. Start de Windows-versie zodra OneDrive actief is.");
+  // Schaken/04-Training bestaat al als bron van het geladen trainerbestand.
+  const delen = [...ONEDRIVE_RESULTATEN.split("/"), "pogingen"];
+  for (let index = 2; index < delen.length; index++) {
+    const ouder = delen.slice(0, index).join("/");
+    const antwoord = await graphVerzoek(token, drivePad(ouder) + ":/children", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: delen[index], folder: {}, "@microsoft.graph.conflictBehavior": "fail" }),
+    });
+    if (!antwoord.ok && antwoord.status !== 409) {
+      throw new Error("OneDrive kon de resultatenmap ‘" + delen[index] + "’ niet openen of aanmaken (HTTP " + antwoord.status + ").");
+    }
   }
 }
 

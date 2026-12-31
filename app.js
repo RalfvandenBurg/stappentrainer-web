@@ -771,6 +771,7 @@ if (browserVersie) {
     wachtrij++;
     synchronisatie = synchronisatie.then(async () => {
       try {
+        await controleerSyncAccount(account);
         const toegang = token || (await auth.acquireTokenSilent({ account, scopes: ONEDRIVE_RECHTEN })).accessToken;
         await syncPogingen(toegang, alleenVersturen);
         if (!alleenVersturen) {
@@ -781,8 +782,10 @@ if (browserVersie) {
           }
         }
         syncStatus.hidden = true;
-      } catch {
-        syncStatus.textContent = "OneDrive niet bijgewerkt. Je pogingen zijn lokaal bewaard. Kies ‘Laad uit OneDrive’ om opnieuw te verbinden.";
+      } catch (fout) {
+        const opnieuwAanmelden = ["interaction_required", "login_required", "consent_required", "no_tokens_found", "no_account_error"].includes(fout.errorCode);
+        const reden = opnieuwAanmelden ? "De Microsoft-aanmelding moet worden vernieuwd." : (fout.message || "De verbinding is onderbroken.");
+        syncStatus.textContent = "OneDrive niet bijgewerkt. " + reden + " Je pogingen zijn lokaal bewaard. Kies ‘Laad uit OneDrive’ om opnieuw te verbinden.";
         syncStatus.hidden = false;
       } finally {
         wachtrij--;
